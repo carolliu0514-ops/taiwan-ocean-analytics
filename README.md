@@ -62,6 +62,12 @@ PY
 
 以上步驟需要你自行登入並授權。此專案尚未推送 GitHub，也尚未公開部署。
 
+### 白畫面或一直載入時
+
+- `Uvicorn server started` 是 Streamlit 伺服器啟動時可能出現的日誌；本專案沒有直接使用 FastAPI 或自行啟動 Uvicorn。
+- 首次載入會同時請求三個研究點，每個 API 請求逾時設為 12 秒；若 API 無法連線，頁面會在請求逾時後顯示錯誤，而不會無限等待。
+- 到 Cloud 的 **Manage app → Logs** 查看是否有 Python 錯誤。若日誌顯示 server 正常啟動但瀏覽器仍一直載入，重新整理頁面或用無痕視窗檢查；這可能是瀏覽器與 Streamlit 伺服器之間的 WebSocket 連線問題，並不一定是 Python Traceback。
+
 ## 資料與研究限制
 
 - API：[Open-Meteo Marine API](https://open-meteo.com/en/docs/marine-weather-api)。本應用請求 `wave_height`、`wave_period`、`sea_surface_temperature`，使用七日逐時預報和 `Asia/Taipei` 時區。

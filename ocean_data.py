@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Any
 
@@ -35,7 +36,7 @@ def fetch_location(name: str, session: Any = requests) -> pd.DataFrame:
             "forecast_days": 7,
             "timezone": "Asia/Taipei",
         },
-        timeout=25,
+        timeout=12,
     )
     response.raise_for_status()
     payload = response.json()
@@ -62,16 +63,30 @@ def fetch_location(name: str, session: Any = requests) -> pd.DataFrame:
 
 
 def fetch_locations(names: list[str]) -> tuple[pd.DataFrame, dict[str, str]]:
-    """Fetch selected places, returning successful rows and per-place error messages."""
-    frames: list[pd.DataFrame] = []
+    """Fetch selected places concurrently, returning rows and per-place errors.
+
+    Requests are bounded by ``fetch_location``'s 12-second timeout. Parallel
+    requests keep a slow location from multiplying the dashboard's wait time.
+    """
+    frames_by_name: dict[str, pd.DataFrame] = {}
     errors: dict[str, str] = {}
-    for name in names:
-        try:
-            frames.append(fetch_location(name))
-        except requests.RequestException as exc:
-            errors[name] = f"連線失敗：{exc}"
-        except (ValueError, KeyError, TypeError) as exc:
-            errors[name] = f"資料格式或處理錯誤：{exc}"
+    if not names:
+        return pd.DataFrame(), errors
+
+    with ThreadPoolExecutor(max_workers=min(3, len(names))) as executor:
+        futures = {executor.submit(fetch_location, name): name for name in names}
+        for future in as_completed(futures):
+            name = futures[future]
+            try:
+                frames_by_name[name] = future.result()
+            except requests.RequestException as exc:
+                errors[name] = f"連線失敗：{exc}"
+            except (ValueError, KeyError, TypeError) as exc:
+                errors[name] = f"資料格式或處理錯誤：{exc}"
+            except Exception as exc:
+                errors[name] = f"資料取得失敗：{exc}"
+
+    frames = [frames_by_name[name] for name in names if name in frames_by_name]
     return (pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(), errors)
 
 

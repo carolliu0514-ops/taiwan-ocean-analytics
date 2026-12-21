@@ -6,7 +6,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from ocean_data import LOCATIONS, VARIABLES, fetch_location, make_insights, summarize
+from ocean_data import LOCATIONS, VARIABLES, fetch_locations, make_insights, summarize
 
 st.set_page_config(page_title="Taiwan Ocean Analytics｜台灣近海分析", page_icon="🌊", layout="wide")
 
@@ -41,15 +41,9 @@ if refresh:
 
 @st.cache_data(ttl=1800, show_spinner=False)
 def load_data(names: tuple[str, ...]) -> tuple[pd.DataFrame, dict[str, str], str]:
-    frames: list[pd.DataFrame] = []
-    errors: dict[str, str] = {}
-    for name in names:
-        try:
-            frames.append(fetch_location(name))
-        except Exception as exc:  # Keep the dashboard usable when one point fails.
-            errors[name] = str(exc)
-    combined = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
-    return combined, errors, datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+    combined, errors = fetch_locations(list(names))
+    fetched_at = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+    return combined, errors, fetched_at
 
 with st.spinner("正在向 Open-Meteo 取得逐時海洋預報…"):
     data, errors, fetched_at = load_data(tuple(selected))

@@ -1,10 +1,10 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pandas as pd
 import requests
 
-from ocean_data import LOCATIONS, fetch_location, make_insights, summarize
+from ocean_data import fetch_location, fetch_locations, make_insights, summarize
 
 
 class MarineDataTests(unittest.TestCase):
@@ -63,6 +63,22 @@ class MarineDataTests(unittest.TestCase):
         insights = " ".join(make_insights(result))
         self.assertIn("基隆近海", insights)
         self.assertIn("花蓮近海", insights)
+
+    def test_fetch_locations_keeps_selection_order_and_reports_one_failure(self):
+        keelung = pd.DataFrame({"地區": ["基隆近海"], "數值": [1.0]})
+        kaohsiung = pd.DataFrame({"地區": ["高雄近海"], "數值": [2.0]})
+
+        def fake_fetch(name):
+            if name == "花蓮近海":
+                raise requests.Timeout("test timeout")
+            return {"基隆近海": keelung, "高雄近海": kaohsiung}[name]
+
+        with patch("ocean_data.fetch_location", side_effect=fake_fetch):
+            data, errors = fetch_locations(["基隆近海", "花蓮近海", "高雄近海"])
+
+        self.assertEqual(data["地區"].tolist(), ["基隆近海", "高雄近海"])
+        self.assertIn("花蓮近海", errors)
+        self.assertIn("連線失敗", errors["花蓮近海"])
 
 
 if __name__ == "__main__":
